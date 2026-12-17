@@ -378,14 +378,31 @@ const ideas=['Hemat listrik','Naik angkutan umum','Tanam pohon','Kurangi sampah'
 /* ===== Narasi suara (rekaman guru) ===== */
 const narrA=new Audio();narrA.preload='auto';let narrForce=false;
 narrA.onerror=()=>{if(narrForce)toast('Rekaman suara adegan ini belum ada.')};
-function playNarr(force){narrForce=!!force;try{narrA.pause();narrA.src=AUD['adegan-'+(st.i+1)];narrA.currentTime=0;narrA.play().catch(()=>{})}catch(_){}}
+function playNarr(force){narrForce=!!force;try{narrA.muted=false;narrA.pause();narrA.src=AUD['adegan-'+(st.i+1)];narrA.currentTime=0;narrA.play().catch(()=>{})}catch(_){}}
 function stopNarr(){try{narrA.pause()}catch(_){}}
 /* ===== Suara latar dokumenter: dua suasana (antariksa / bumi), mengecil saat narasi ===== */
 const AMB={space:new Audio(AUD.amb_space),ground:new Audio(AUD.amb_earth)},whA=new Audio(AUD.whoosh);
 for(const a of Object.values(AMB)){a.loop=true;a.preload='auto';a.volume=0}whA.preload='auto';whA.volume=.35;
 let ambOn=false,ambCur='space';const AMB_HI=.32,AMB_LO=.11;
 function ambStart(){ambOn=true;for(const a of Object.values(AMB)){a.play().catch(()=>{})}}
-document.addEventListener('visibilitychange',()=>{if(!ambOn)return;for(const a of Object.values(AMB)){if(document.hidden)a.pause();else a.play().catch(()=>{})}if(document.hidden)stopNarr()});
+/* Layar tetap menyala (anti sleep) untuk HP di VR box */
+let wl=null,wantAwake=false,nsVid=null,narrWas=false;
+let wlWarn=false;
+async function keepAwake(){wantAwake=true;if(document.hidden)return;
+ /* 1) cadangan video tanpa suara yang selalu berputar (cara NoSleep), menutupi layar dengan transparansi 1% */
+ try{if(!nsVid){nsVid=document.createElement('video');nsVid.setAttribute('playsinline','');nsVid.setAttribute('webkit-playsinline','');nsVid.setAttribute('muted','');nsVid.setAttribute('title','');nsVid.muted=true;nsVid.loop=true;nsVid.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:fill;opacity:.01;pointer-events:none;z-index:2147483000;background:transparent';nsVid.src='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMrbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlV0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHNbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABeG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAThzdGJsAAAAuHN0c2QAAAAAAAAAAQAAAKhhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALmF2Y0MBQsAK/+EAFmdCwArZHsBEAAADAAQAAAMACDxImSABAAVoy4PLIAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAApAAAAKQAAAABhzdHRzAAAAAAAAAAEAAAACAABAAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAACAAAAAQAAABxzdHN6AAAAAAAAAAAAAAACAAAChgAAAAoAAAAUc3RjbwAAAAAAAAABAAADWwAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjAuMTYuMTAwAAAACGZyZWUAAAKYbWRhdAAAAnAGBf//bNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjQgcjMxMDggMzFlMTlmOSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjMgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAOZYiEBb///w9FAAFPf4AAAAAGQZo4CvqA';nsVid.addEventListener('pause',()=>{if(wantAwake&&!document.hidden)setTimeout(()=>nsVid.play().catch(()=>{}),300)});document.body.appendChild(nsVid)}
+  if(nsVid.paused)nsVid.play().catch(()=>{})}catch(_){}
+ /* 2) Wake Lock resmi browser */
+ if('wakeLock' in navigator&&!wl){try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(wantAwake&&!document.hidden)setTimeout(keepAwake,400)})}catch(_){wl=null;
+   if(!wlWarn&&window.self!==window.top){wlWarn=true;toast('Agar layar HP tidak mati di VR box, buka lewat tombol "Buka layar penuh di tab baru".')}}}
+}
+document.addEventListener('fullscreenchange',()=>{if(wantAwake)keepAwake()});document.addEventListener('webkitfullscreenchange',()=>{if(wantAwake)keepAwake()});
+addEventListener('pageshow',()=>{if(wantAwake)keepAwake()});addEventListener('focus',()=>{if(wantAwake)keepAwake()});
+setInterval(()=>{if(wantAwake&&!document.hidden)keepAwake()},15000);
+/* Buka kunci suara di iPhone/iPad: elemen audio harus diputar sekali langsung saat disentuh */
+function unlockAudio(){try{if(actx&&actx.state==='suspended')actx.resume()}catch(_){}try{narrA.muted=true;if(!narrA.getAttribute('src'))narrA.src=AUD['adegan-1'];const p=narrA.play();const done=()=>{if(narrA.muted){narrA.pause();narrA.muted=false}};p&&p.then?p.then(done,done):done()}catch(_){narrA.muted=false}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){narrWas=!narrA.paused&&!narrA.ended;stopNarr();if(ambOn)for(const a of Object.values(AMB))a.pause()}
+ else{if(wantAwake){wl=null;keepAwake()}if(ambOn)for(const a of Object.values(AMB))a.play().catch(()=>{});try{actx&&actx.state==='suspended'&&actx.resume()}catch(_){}if(started&&narrWas)narrA.play().catch(()=>playNarr(false))}});
 function whoosh(){if(!ambOn)return;try{whA.currentTime=0;whA.play().catch(()=>{})}catch(_){}}
 function ambTick(dt){if(!ambOn)return;const talk=!narrA.paused&&!narrA.ended,tgt=talk?AMB_LO:AMB_HI;
  for(const k in AMB){const a=AMB[k],g=k===st.mode?tgt:0;a.volume=Math.max(0,Math.min(1,a.volume+(g-a.volume)*Math.min(1,dt*(g<a.volume?3:1.2))))}}
@@ -435,7 +452,8 @@ $('bVR').onclick=()=>setVR(true);$('vrx').onclick=()=>setVR(false);
 $('bFull').onclick=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>toast('Layar penuh tidak diizinkan di jendela ini.'))}catch(_){}};
 $('bCap').onclick=()=>{$('cap').classList.toggle('show');$('bCap').classList.toggle('on')};
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),4500)}
-function begin(v){started=true;ambStart();$('start').classList.add('gone');try{beep()}catch(_){}if(v)setVR(true);else setGyro(true);go(0,true)}
+function begin(v){keepAwake();unlockAudio();started=true;ambStart();$('start').classList.add('gone');try{beep()}catch(_){}if(v)setVR(true);else setGyro(true);go(0,true)}
+addEventListener('pointerdown',()=>{if(started)keepAwake()},{passive:true});
 $('goVR').onclick=()=>begin(true);$('goScr').onclick=()=>begin(false);
 
 /* ===== Pindah adegan ===== */
