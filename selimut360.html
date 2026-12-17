@@ -13,6 +13,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#camv{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;display:none;background:#000}body.ar #camv{display:block}body.ar #bAR{background:#ffd84a;color:#1a1300}
 button{font:inherit;color:inherit;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;cursor:pointer}
 button:hover{background:rgba(255,255,255,.16)}
 button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
@@ -54,6 +55,7 @@ body.vr.lensui #lens{display:flex}#lens button{min-height:38px;min-width:44px;fo
   <div id="sc">Selimut tak terlihat<small>Laboratorium VR efek rumah kaca</small></div>
   <div id="tools">
     <button id="bCap" title="Tampilkan petunjuk singkat">Aa<span class="t"> Teks</span></button>
+    <button id="bAR" title="Mode AR: simulasi muncul di atas kamera">AR</button>
     <button id="bVR" title="Masuk mode VR box">VR<span class="t"> box</span></button>
     <button id="bFull" title="Layar penuh">⛶</button>
   </div>
@@ -73,15 +75,17 @@ body.vr.lensui #lens{display:flex}#lens button{min-height:38px;min-width:44px;fo
     <p id="newTabNote" class="note" style="display:none">Halaman ini sedang terbuka di dalam LMS. Di dalam LMS, layar penuh, sensor gerak, dan layar tetap menyala diblokir oleh browser. Tekan tombol kuning di atas.</p>
     <div class="row">
       <button class="big on" id="goVR">Mulai dengan VR box</button>
+      <button class="big" id="goAR">Mulai dengan AR</button>
       <button class="big" id="goScr">Mulai di layar</button>
     </div>
     <ol>
       <li>Putar HP mendatar, naikkan kecerahan dan volume, lalu masukkan ke VR box.</li>
+      <li>Mode AR: pegang HP, izinkan kamera, lalu gerakkan HP ke sekeliling. Simulasi muncul di ruanganmu.</li>
       <li>Titik putih di tengah pandangan adalah penunjuk. Arahkan ke tombol dan tahan 1,5 detik.</li>
       <li>Tombol bawah: ‹ kembali, ulang suara, › lanjut. Tombol fisik VR box juga bisa dipakai.</li>
     </ol>
-    <p class="note">Buka di <b>Google Chrome</b> (bukan dari dalam WhatsApp atau aplikasi lain) agar layar tetap menyala dan sensor gerak berfungsi. Versi 18 Des 2026.</p>
-    <p class="note">Jika gambar tidak ikut bergerak saat kepala menoleh, buka halaman ini langsung di Google Chrome (lewat tombol kuning "Buka di tab baru"), bukan dari dalam aplikasi lain.</p>
+    <p class="note">Buka di <b>Google Chrome</b> (bukan dari dalam WhatsApp atau aplikasi lain) agar layar tetap menyala dan sensor gerak berfungsi. Versi 18 Des 2026 (VR + AR).</p>
+    <p class="note">Jika gambar tidak ikut bergerak saat kepala menoleh, buka halaman ini dari link hosting (misalnya Netlify) di Chrome, bukan dari dalam aplikasi lain.</p>
   </div>
 </div>
 
@@ -118,7 +122,7 @@ const N=SC.length;
 
 /* ===== Renderer ===== */
 const cv=$('gl');
-const R=new T.WebGLRenderer({canvas:cv,antialias:true});
+const R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});R.setClearColor(0x000000,1);
 R.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
 const scene=new T.Scene();
 const cam=new T.PerspectiveCamera(75,1,.05,2000);cam.rotation.order='YXZ';scene.add(cam);
@@ -386,18 +390,14 @@ const ideas=['Hemat listrik','Naik angkutan umum','Tanam pohon','Kurangi sampah'
 /* ===== Narasi suara (rekaman guru) ===== */
 const narrA=new Audio();narrA.preload='auto';let narrForce=false;
 narrA.onerror=()=>{if(narrForce)toast('Rekaman suara adegan ini belum ada.')};
-function playNarr(force){narrForce=!!force;try{narrA.muted=false;narrA.pause();narrA.src=AUD['adegan-'+(st.i+1)];narrA.currentTime=0;narrA.play().catch(()=>{})}catch(_){}}
+function playNarr(force){narrForce=!!force;try{narrA.pause();narrA.src=AUD['adegan-'+(st.i+1)];narrA.currentTime=0;narrA.play().catch(()=>{})}catch(_){}}
 function stopNarr(){try{narrA.pause()}catch(_){}}
 /* ===== Suara latar dokumenter: dua suasana (antariksa / bumi), mengecil saat narasi ===== */
 const AMB={space:new Audio(AUD.amb_space),ground:new Audio(AUD.amb_earth)},whA=new Audio(AUD.whoosh);
 for(const a of Object.values(AMB)){a.loop=true;a.preload='auto';a.volume=0}whA.preload='auto';whA.volume=.35;
 let ambOn=false,ambCur='space';const AMB_HI=.32,AMB_LO=.11;
 function ambStart(){ambOn=true;for(const a of Object.values(AMB)){a.play().catch(()=>{})}}
-let narrWas=false;
-document.addEventListener('visibilitychange',()=>{if(document.hidden){narrWas=!narrA.paused&&!narrA.ended;stopNarr();if(ambOn)for(const a of Object.values(AMB))a.pause()}
- else{if(ambOn)for(const a of Object.values(AMB))a.play().catch(()=>{});try{actx&&actx.state==='suspended'&&actx.resume()}catch(_){}if(started&&narrWas)narrA.play().catch(()=>playNarr(false))}});
-/* Buka kunci suara di iPhone/iPad: elemen audio diputar sekali langsung saat tombol mulai disentuh */
-function unlockAudio(){try{if(actx&&actx.state==='suspended')actx.resume()}catch(_){}try{narrA.muted=true;if(!narrA.getAttribute('src'))narrA.src=AUD['adegan-1'];const p=narrA.play();const done=()=>{if(narrA.muted){narrA.pause();narrA.muted=false}};p&&p.then?p.then(done,done):done()}catch(_){narrA.muted=false}}
+document.addEventListener('visibilitychange',()=>{if(!ambOn)return;for(const a of Object.values(AMB)){if(document.hidden)a.pause();else a.play().catch(()=>{})}if(document.hidden)stopNarr()});
 function whoosh(){if(!ambOn)return;try{whA.currentTime=0;whA.play().catch(()=>{})}catch(_){}}
 function ambTick(dt){if(!ambOn)return;const talk=!narrA.paused&&!narrA.ended,tgt=talk?AMB_LO:AMB_HI;
  for(const k in AMB){const a=AMB[k],g=k===st.mode?tgt:0;a.volume=Math.max(0,Math.min(1,a.volume+(g-a.volume)*Math.min(1,dt*(g<a.volume?3:1.2))))}}
@@ -468,23 +468,34 @@ function renderVR(){const w=innerWidth,h=innerHeight,hw=w/2,sep=ipdMM*PXMM;cam.u
    cc.fov=cam.fov;cc.aspect=hw/h;cc.updateProjectionMatrix();const shift=(lcx-(x+hw/2))/(hw/2);cc.projectionMatrix.elements[8]=-shift;cc.projectionMatrixInverse.copy(cc.projectionMatrix).invert();cc.updateMatrixWorld();
    R.setScissorTest(true);R.setViewport(x,0,hw,h);R.setScissor(x,0,hw,h);R.render(scene,cc)}});
  R.setScissorTest(false);R.setViewport(0,0,w,h)}
-function setVR(on){vr=on;if(on){document.body.classList.add('lensui');}else document.body.classList.remove('lensui');document.body.classList.toggle('vr',on);if(on){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(_){}setGyro(true)}else{try{document.fullscreenElement&&document.exitFullscreen()}catch(_){}}resize()}
+/* ===== Mode AR: kamera belakang HP sebagai latar, simulasi melayang di ruangan ===== */
+let ar=false;const camV=document.createElement('video');camV.id='camv';camV.setAttribute('playsinline','');camV.setAttribute('muted','');camV.muted=true;camV.autoplay=true;document.body.prepend(camV);
+const arHide=[scene.children.find(o=>o.isMesh&&o.geometry.parameters&&o.geometry.parameters.radius===900),scene.children.find(o=>o.isPoints&&o.material===starM),gMesh,deco,...ground.children.filter(o=>o.isMesh&&hills.includes(o.material))].filter(Boolean);
+async function setAR(on){
+ if(on){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('Kamera tidak tersedia di sini. Buka halaman ini di Google Chrome lewat tab baru (alamat https).');return false}
+  try{const ms=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});camV.srcObject=ms;await camV.play().catch(()=>{})}
+  catch(e){toast('Kamera belum diizinkan. Izinkan akses kamera, dan buka halaman di Google Chrome lewat tab baru.');return false}
+  if(vr)setVR(false);ar=true;document.body.classList.add('ar');R.setClearColor(0x000000,0);arHide.forEach(o=>o.visible=false);fov=70;setGyro(true);toast('Mode AR: gerakkan HP ke sekeliling untuk melihat simulasi di ruanganmu.');return true}
+ ar=false;document.body.classList.remove('ar');try{camV.srcObject&&camV.srcObject.getTracks().forEach(t=>t.stop())}catch(_){}camV.srcObject=null;R.setClearColor(0x000000,1);arHide.forEach(o=>o.visible=true);fov=75;return false}
+$('bAR').onclick=()=>setAR(!ar);
+function setVR(on){if(on&&ar)setAR(false);vr=on;if(on){document.body.classList.add('lensui');}else document.body.classList.remove('lensui');document.body.classList.toggle('vr',on);if(on){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(_){}setGyro(true)}else{try{document.fullscreenElement&&document.exitFullscreen()}catch(_){}}resize()}
 $('bVR').onclick=()=>setVR(true);$('vrx').onclick=()=>setVR(false);
 $('bFull').onclick=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>toast('Layar penuh tidak diizinkan di jendela ini.'))}catch(_){}};
 $('bCap').onclick=()=>{$('cap').classList.toggle('show');$('bCap').classList.toggle('on')};
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),4500)}
 /* ===== Jaga layar tetap menyala (VR box tidak disentuh lama) ===== */
-let wl=null;const nsV=document.createElement('video');nsV.setAttribute('playsinline','');nsV.setAttribute('muted','');nsV.muted=true;nsV.loop=true;nsV.setAttribute('webkit-playsinline','');nsV.setAttribute('title','');nsV.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:fill;opacity:.01;pointer-events:none;z-index:2147483000;background:transparent';nsV.addEventListener('pause',()=>{if(started&&!document.hidden)setTimeout(()=>nsV.play().catch(()=>{}),300)});nsV.src='data:video/mp4;base64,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';document.body.appendChild(nsV);
-async function keepAwake(){if(document.hidden)return;try{if('wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(started&&!document.hidden)setTimeout(keepAwake,400)})}}catch(_){wl=null}try{await nsV.play()}catch(_){}}
+let wl=null;const nsV=document.createElement('video');nsV.setAttribute('playsinline','');nsV.setAttribute('muted','');nsV.muted=true;nsV.loop=true;nsV.style.cssText='position:fixed;width:4px;height:4px;opacity:.02;pointer-events:none;left:0;bottom:0;z-index:9';nsV.src='data:video/mp4;base64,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';document.body.appendChild(nsV);
+async function keepAwake(){try{if('wakeLock' in navigator){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(_){}try{await nsV.play()}catch(_){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&started)keepAwake()});
 document.addEventListener('fullscreenchange',()=>{if(started)keepAwake()});
-addEventListener('pointerdown',()=>{if(started)keepAwake()},true);addEventListener('pageshow',()=>{if(started)keepAwake()});
+addEventListener('pointerdown',()=>{if(started&&!wl)keepAwake()},true);
 setInterval(()=>{if(started&&!document.hidden){if(!wl&&'wakeLock' in navigator)keepAwake();if(nsV.paused)nsV.play().catch(()=>{})}},8000);
 let awakeTold=false;function tellAwake(){if(awakeTold)return;awakeTold=true;setTimeout(()=>{if(!wl&&nsV.paused)toast('Layar mungkin mati sendiri: buka halaman ini di Google Chrome, atau perpanjang waktu layar mati di Pengaturan HP.')},2500)}
-function begin(v){started=true;keepAwake();unlockAudio();tellAwake();ambStart();$('start').classList.add('gone');try{beep()}catch(_){}if(v)setVR(true);else setGyro(true);go(0,true)}
+function beginAR(){begin(false);setAR(true)}
+function begin(v){started=true;keepAwake();tellAwake();ambStart();$('start').classList.add('gone');try{beep()}catch(_){}if(v)setVR(true);else setGyro(true);go(0,true)}
 let inFrame=false;try{inFrame=window.self!==window.top}catch(_){inFrame=true}
 if(inFrame){const nt=$('newTab');nt.href=location.href.split('#')[0];nt.style.display='block';$('newTabNote').style.display='block'}
-$('goVR').onclick=()=>begin(true);$('goScr').onclick=()=>begin(false);
+$('goVR').onclick=()=>begin(true);$('goAR').onclick=()=>beginAR();$('goScr').onclick=()=>begin(false);
 
 /* ===== Pindah adegan ===== */
 let titleT=0;
