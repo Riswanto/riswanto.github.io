@@ -36,10 +36,13 @@ button.on{background:var(--sun);color:#1a1300;border-color:var(--sun)}
 #start .note{font-size:13px;color:var(--dim);margin-top:12px}
 #toast{left:50%;top:70px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;max-width:min(520px,90vw);opacity:0;transition:opacity .4s;pointer-events:none;text-align:center}
 #toast.show{opacity:1}
-#vrx{display:none;right:10px;top:10px;z-index:7;min-height:36px;font-size:13px;opacity:.6}
+#vrx{display:none;right:10px;top:10px;z-index:7;min-height:36px;font-size:13px;opacity:.3}
 body.vr #top,body.vr #cap{display:none!important}
 body.vr #vrx{display:block}
 body.vr::after{content:"";position:fixed;left:50%;top:0;bottom:0;width:2px;background:#000;z-index:6}
+#lens{display:none;left:50%;bottom:10px;transform:translateX(-50%);z-index:7;background:rgba(5,9,26,.88);border:1px solid #ffffff33;border-radius:14px;padding:8px 10px;gap:8px;align-items:center;font-size:13px;color:#fff;flex-wrap:wrap;justify-content:center;max-width:94vw}
+body.vr.lensui #lens{display:flex}#lens button{min-height:38px;min-width:44px;font-size:15px}
+#lensb{display:none;left:10px;top:10px;z-index:7;min-height:36px;font-size:13px;opacity:.3}body.vr #lensb{display:block}
 #fade{inset:0;z-index:8;background:#000;opacity:0;pointer-events:none;transition:opacity .35s}
 @media(max-width:600px){#tools .t{display:none}#sc small{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -58,6 +61,8 @@ body.vr::after{content:"";position:fixed;left:50%;top:0;bottom:0;width:2px;backg
 <div id="cap" class="ui"></div>
 <div id="toast" class="ui"></div>
 <button id="vrx" class="ui">Keluar VR</button>
+<button id="lensb" class="ui">Atur lensa</button>
+<div id="lens" class="ui"><span>Jarak lensa</span><button id="ipdm">−</button><b id="ipdv">63</b><button id="ipdp">+</button><span style="margin-left:6px">Koreksi lensa</span><button id="dist">ON</button><button id="lensok">Selesai</button><div style="flex-basis:100%;text-align:center;opacity:.8;font-size:12px">Atur sampai dua titik putih di tengah menyatu menjadi satu.</div></div>
 <div id="fade" class="ui"></div>
 
 <div id="start" class="ui">
@@ -378,31 +383,14 @@ const ideas=['Hemat listrik','Naik angkutan umum','Tanam pohon','Kurangi sampah'
 /* ===== Narasi suara (rekaman guru) ===== */
 const narrA=new Audio();narrA.preload='auto';let narrForce=false;
 narrA.onerror=()=>{if(narrForce)toast('Rekaman suara adegan ini belum ada.')};
-function playNarr(force){narrForce=!!force;try{narrA.muted=false;narrA.pause();narrA.src=AUD['adegan-'+(st.i+1)];narrA.currentTime=0;narrA.play().catch(()=>{})}catch(_){}}
+function playNarr(force){narrForce=!!force;try{narrA.pause();narrA.src=AUD['adegan-'+(st.i+1)];narrA.currentTime=0;narrA.play().catch(()=>{})}catch(_){}}
 function stopNarr(){try{narrA.pause()}catch(_){}}
 /* ===== Suara latar dokumenter: dua suasana (antariksa / bumi), mengecil saat narasi ===== */
 const AMB={space:new Audio(AUD.amb_space),ground:new Audio(AUD.amb_earth)},whA=new Audio(AUD.whoosh);
 for(const a of Object.values(AMB)){a.loop=true;a.preload='auto';a.volume=0}whA.preload='auto';whA.volume=.35;
 let ambOn=false,ambCur='space';const AMB_HI=.32,AMB_LO=.11;
 function ambStart(){ambOn=true;for(const a of Object.values(AMB)){a.play().catch(()=>{})}}
-/* Layar tetap menyala (anti sleep) untuk HP di VR box */
-let wl=null,wantAwake=false,nsVid=null,narrWas=false;
-let wlWarn=false;
-async function keepAwake(){wantAwake=true;if(document.hidden)return;
- /* 1) cadangan video tanpa suara yang selalu berputar (cara NoSleep), menutupi layar dengan transparansi 1% */
- try{if(!nsVid){nsVid=document.createElement('video');nsVid.setAttribute('playsinline','');nsVid.setAttribute('webkit-playsinline','');nsVid.setAttribute('muted','');nsVid.setAttribute('title','');nsVid.muted=true;nsVid.loop=true;nsVid.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:fill;opacity:.01;pointer-events:none;z-index:2147483000;background:transparent';nsVid.src='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMrbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlV0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHNbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABeG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAThzdGJsAAAAuHN0c2QAAAAAAAAAAQAAAKhhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALmF2Y0MBQsAK/+EAFmdCwArZHsBEAAADAAQAAAMACDxImSABAAVoy4PLIAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAApAAAAKQAAAABhzdHRzAAAAAAAAAAEAAAACAABAAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAACAAAAAQAAABxzdHN6AAAAAAAAAAAAAAACAAAChgAAAAoAAAAUc3RjbwAAAAAAAAABAAADWwAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjAuMTYuMTAwAAAACGZyZWUAAAKYbWRhdAAAAnAGBf//bNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjQgcjMxMDggMzFlMTlmOSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjMgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAOZYiEBb///w9FAAFPf4AAAAAGQZo4CvqA';nsVid.addEventListener('pause',()=>{if(wantAwake&&!document.hidden)setTimeout(()=>nsVid.play().catch(()=>{}),300)});document.body.appendChild(nsVid)}
-  if(nsVid.paused)nsVid.play().catch(()=>{})}catch(_){}
- /* 2) Wake Lock resmi browser */
- if('wakeLock' in navigator&&!wl){try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(wantAwake&&!document.hidden)setTimeout(keepAwake,400)})}catch(_){wl=null;
-   if(!wlWarn&&window.self!==window.top){wlWarn=true;toast('Agar layar HP tidak mati di VR box, buka lewat tombol "Buka layar penuh di tab baru".')}}}
-}
-document.addEventListener('fullscreenchange',()=>{if(wantAwake)keepAwake()});document.addEventListener('webkitfullscreenchange',()=>{if(wantAwake)keepAwake()});
-addEventListener('pageshow',()=>{if(wantAwake)keepAwake()});addEventListener('focus',()=>{if(wantAwake)keepAwake()});
-setInterval(()=>{if(wantAwake&&!document.hidden)keepAwake()},15000);
-/* Buka kunci suara di iPhone/iPad: elemen audio harus diputar sekali langsung saat disentuh */
-function unlockAudio(){try{if(actx&&actx.state==='suspended')actx.resume()}catch(_){}try{narrA.muted=true;if(!narrA.getAttribute('src'))narrA.src=AUD['adegan-1'];const p=narrA.play();const done=()=>{if(narrA.muted){narrA.pause();narrA.muted=false}};p&&p.then?p.then(done,done):done()}catch(_){narrA.muted=false}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){narrWas=!narrA.paused&&!narrA.ended;stopNarr();if(ambOn)for(const a of Object.values(AMB))a.pause()}
- else{if(wantAwake){wl=null;keepAwake()}if(ambOn)for(const a of Object.values(AMB))a.play().catch(()=>{});try{actx&&actx.state==='suspended'&&actx.resume()}catch(_){}if(started&&narrWas)narrA.play().catch(()=>playNarr(false))}});
+document.addEventListener('visibilitychange',()=>{if(!ambOn)return;for(const a of Object.values(AMB)){if(document.hidden)a.pause();else a.play().catch(()=>{})}if(document.hidden)stopNarr()});
 function whoosh(){if(!ambOn)return;try{whA.currentTime=0;whA.play().catch(()=>{})}catch(_){}}
 function ambTick(dt){if(!ambOn)return;const talk=!narrA.paused&&!narrA.ended,tgt=talk?AMB_LO:AMB_HI;
  for(const k in AMB){const a=AMB[k],g=k===st.mode?tgt:0;a.volume=Math.max(0,Math.min(1,a.volume+(g-a.volume)*Math.min(1,dt*(g<a.volume?3:1.2))))}}
@@ -447,13 +435,38 @@ let gaze=0,gazeB=null,lastFill=-1;
 function setFill(p){const q=Math.round(p*40)/40;if(q===lastFill)return;lastFill=q;retFill.geometry.dispose();retFill.geometry=new T.RingGeometry(.016,.026,32,1,Math.PI/2,-Math.max(.001,q*Math.PI*2))}
 
 /* ===== VR ===== */
-function setVR(on){vr=on;document.body.classList.toggle('vr',on);if(on){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(_){}setGyro(true)}else{try{document.fullscreenElement&&document.exitFullscreen()}catch(_){}}resize()}
+/* ===== Lensa VR box: jarak lensa + koreksi distorsi (barrel) agar dua gambar menyatu dan pandangan lebih luas ===== */
+const LS=(()=>{try{return JSON.parse(localStorage.getItem('selimut_lens')||'{}')}catch(_){return{}}})();
+let ipdMM=LS.ipd||63,distOn=LS.dist!==false;const PXMM=6.1; // perkiraan piksel CSS per mm layar HP
+function saveLens(){try{localStorage.setItem('selimut_lens',JSON.stringify({ipd:ipdMM,dist:distOn}))}catch(_){}$('ipdv').textContent=ipdMM;$('dist').textContent=distOn?'ON':'OFF'}
+$('ipdm').onclick=e=>{e.stopPropagation();ipdMM=Math.max(50,ipdMM-1);saveLens()};$('ipdp').onclick=e=>{e.stopPropagation();ipdMM=Math.min(78,ipdMM+1);saveLens()};
+$('dist').onclick=e=>{e.stopPropagation();distOn=!distOn;saveLens()};$('lensok').onclick=e=>{e.stopPropagation();document.body.classList.remove('lensui')};
+$('lensb').onclick=e=>{e.stopPropagation();document.body.classList.toggle('lensui')};saveLens();
+const RTc=(T.WebGLMultisampleRenderTarget&&R.capabilities.isWebGL2)?T.WebGLMultisampleRenderTarget:T.WebGLRenderTarget;
+const eyeRT=[new RTc(1024,1024),new RTc(1024,1024)];
+const TMAX=2.0,dScene=new T.Scene(),dCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
+const dMat=new T.ShaderMaterial({uniforms:{tex:{value:null},k:{value:new T.Vector2(.34,.18)},lc:{value:new T.Vector2()},res:{value:new T.Vector2()},off:{value:new T.Vector2()},unit:{value:240},tm:{value:TMAX}},depthTest:false,depthWrite:false,
+ vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
+ fragmentShader:'uniform sampler2D tex;uniform vec2 k,lc,res,off;uniform float unit,tm;varying vec2 vU;void main(){vec2 p=off+vU*res;vec2 d=(p-lc)/unit;float r2=dot(d,d);vec2 t=d*(1.+k.x*r2+k.y*r2*r2);vec2 uv=t/(2.*tm)+.5;if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.){gl_FragColor=vec4(0.,0.,0.,1.);return;}float e=smoothstep(1.,.96,max(abs(uv.x-.5),abs(uv.y-.5))*2.);gl_FragColor=vec4(texture2D(tex,uv).rgb*e,1.);}'});
+dScene.add(new T.Mesh(new T.PlaneGeometry(2,2),dMat));
+function renderVR(){const w=innerWidth,h=innerHeight,hw=w/2,sep=ipdMM*PXMM;cam.updateMatrixWorld();
+ const rs=Math.min(1600,Math.max(768,Math.round(4*TMAX/2*PXMM*39*Math.min(devicePixelRatio||1,1.5))));
+ [[camL,-1,0],[camR,1,1]].forEach(([cc,sx,k])=>{cc.near=cam.near;cc.far=cam.far;cc.quaternion.copy(cam.quaternion);cc.position.set(sx*.032,0,0).applyQuaternion(cam.quaternion);
+  const lcx=hw+sx*sep/2,x=k?hw:0;
+  if(distOn){cc.fov=2*Math.atan(TMAX)*180/Math.PI;cc.aspect=1;cc.updateProjectionMatrix();cc.updateMatrixWorld();
+   if(eyeRT[k].width!==rs)eyeRT[k].setSize(rs,rs);R.setRenderTarget(eyeRT[k]);R.setViewport(0,0,rs,rs);R.setScissorTest(false);R.clear();R.render(scene,cc);R.setRenderTarget(null);
+   const u=dMat.uniforms;u.tex.value=eyeRT[k].texture;u.lc.value.set(lcx,h/2);u.res.value.set(hw,h);u.off.value.set(x,0);u.unit.value=PXMM*39;
+   R.setScissorTest(true);R.setViewport(x,0,hw,h);R.setScissor(x,0,hw,h);R.render(dScene,dCam)}
+  else{// tanpa koreksi: frustum digeser ke pusat lensa
+   cc.fov=cam.fov;cc.aspect=hw/h;cc.updateProjectionMatrix();const shift=(lcx-(x+hw/2))/(hw/2);cc.projectionMatrix.elements[8]=-shift;cc.projectionMatrixInverse.copy(cc.projectionMatrix).invert();cc.updateMatrixWorld();
+   R.setScissorTest(true);R.setViewport(x,0,hw,h);R.setScissor(x,0,hw,h);R.render(scene,cc)}});
+ R.setScissorTest(false);R.setViewport(0,0,w,h)}
+function setVR(on){vr=on;if(on){document.body.classList.add('lensui');}else document.body.classList.remove('lensui');document.body.classList.toggle('vr',on);if(on){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(_){}setGyro(true)}else{try{document.fullscreenElement&&document.exitFullscreen()}catch(_){}}resize()}
 $('bVR').onclick=()=>setVR(true);$('vrx').onclick=()=>setVR(false);
 $('bFull').onclick=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>toast('Layar penuh tidak diizinkan di jendela ini.'))}catch(_){}};
 $('bCap').onclick=()=>{$('cap').classList.toggle('show');$('bCap').classList.toggle('on')};
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),4500)}
-function begin(v){keepAwake();unlockAudio();started=true;ambStart();$('start').classList.add('gone');try{beep()}catch(_){}if(v)setVR(true);else setGyro(true);go(0,true)}
-addEventListener('pointerdown',()=>{if(started)keepAwake()},{passive:true});
+function begin(v){started=true;ambStart();$('start').classList.add('gone');try{beep()}catch(_){}if(v)setVR(true);else setGyro(true);go(0,true)}
 $('goVR').onclick=()=>begin(true);$('goScr').onclick=()=>begin(false);
 
 /* ===== Pindah adegan ===== */
@@ -589,9 +602,7 @@ function frame(){
   setFill(gazeB?Math.min(1,gaze):0);retRing.material.color.set(gazeB?0xffd84a:0xffffff);
   hot.forEach(b=>{const s=(b===gazeB?1.15:1)*(b.hov>1?1.12:1);b.hov=Math.max(0,b.hov-dt*2);const base=b.nav?.8:(b.o.size||1);b.m.scale.setScalar(base*(b.m.userData.s=(b.m.userData.s||1)+(s-(b.m.userData.s||1))*.2))});
   // render
-  if(vr){const w=innerWidth,h=innerHeight;cam.updateMatrixWorld();R.setScissorTest(true);
-    for(const [cc,sx] of [[camL,-1],[camR,1]]){cc.fov=cam.fov;cc.aspect=(w/2)/h;cc.near=cam.near;cc.far=cam.far;cc.updateProjectionMatrix();cc.quaternion.copy(cam.quaternion);cc.position.set(sx*.032,0,0).applyQuaternion(cam.quaternion);cc.updateMatrixWorld();
-      const x=sx<0?0:w/2;R.setViewport(x,0,w/2,h);R.setScissor(x,0,w/2,h);R.render(scene,cc)}R.setScissorTest(false);R.setViewport(0,0,w,h)}
+  if(vr)renderVR();
   else R.render(scene,cam);
 }
 st.i=-1;G.forEach(g=>g.visible=false);go(0,true);st.t0=performance.now();
